@@ -119,6 +119,11 @@ public class BitwigApiFacadeTest {
         lenient().when(mockParameterBank.getParameter(anyInt())).thenReturn(mockRemoteControl);
         lenient().when(mockProjectParameterBank.getParameter(anyInt())).thenReturn(mockProjectRemoteControl);
 
+        // Setup remote-control page navigation mocks (used during facade construction)
+        lenient().when(mockParameterBank.pageNames()).thenReturn(mock(com.bitwig.extension.controller.api.StringArrayValue.class));
+        lenient().when(mockParameterBank.selectedPageIndex()).thenReturn(mock(com.bitwig.extension.controller.api.SettableIntegerValue.class));
+        lenient().when(mockParameterBank.pageCount()).thenReturn(mock(com.bitwig.extension.controller.api.IntegerValue.class));
+
         // Use lenient mocking for the chain calls to avoid NPEs during construction
         lenient().when(mockCursorDevice.exists()).thenReturn(mock(com.bitwig.extension.controller.api.BooleanValue.class));
         lenient().when(mockCursorDevice.name()).thenReturn(mock(com.bitwig.extension.controller.api.SettableStringValue.class));

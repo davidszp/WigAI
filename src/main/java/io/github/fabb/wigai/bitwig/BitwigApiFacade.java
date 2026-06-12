@@ -4,12 +4,14 @@ import com.bitwig.extension.api.Color;
 import com.bitwig.extension.controller.api.*;
 import io.github.fabb.wigai.common.Logger;
 import io.github.fabb.wigai.common.data.ParameterInfo;
+import io.github.fabb.wigai.common.data.RemotePagesInfo;
 import io.github.fabb.wigai.common.error.BitwigApiException;
 import io.github.fabb.wigai.common.error.ErrorCode;
 import io.github.fabb.wigai.common.error.WigAIErrorHandler;
 import io.github.fabb.wigai.common.validation.ParameterValidator;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +48,7 @@ public class BitwigApiFacade {
     private final Application application;
     private final Logger logger;
     private final CursorDevice cursorDevice;
-    private final RemoteControlsPage deviceParameterBank;
+    private final CursorRemoteControlsPage deviceParameterBank;
     private final TrackBank trackBank;
     private final SceneBankFacade sceneBankFacade;
     private final CursorTrack cursorTrack;
@@ -115,6 +117,11 @@ public class BitwigApiFacade {
             parameter.value().markInterested();
             parameter.displayedValue().markInterested();
         }
+
+        // Mark interest in device remote-control page navigation (names, selected index, count)
+        deviceParameterBank.pageNames().markInterested();
+        deviceParameterBank.selectedPageIndex().markInterested();
+        deviceParameterBank.pageCount().markInterested();
 
         // Mark interest in project parameters to enable value access
         for (int i = 0; i < projectParameterBank.getParameterCount(); i++) {
@@ -437,6 +444,62 @@ public class BitwigApiFacade {
             parameter.value().set(value);
 
             logger.info("BitwigApiFacade: Successfully set parameter " + parameterIndex + " to " + value);
+        });
+    }
+
+    /**
+     * Gets the remote-control pages of the currently selected device.
+     *
+     * @return A RemotePagesInfo with the page names, selected page index, and page count.
+     *         Returns an empty result (index -1, count 0) when no device is selected.
+     */
+    public RemotePagesInfo getDeviceRemotePages() {
+        logger.info("BitwigApiFacade: Getting device remote-control pages");
+
+        if (!isDeviceSelected()) {
+            logger.info("BitwigApiFacade: No device selected, returning empty remote pages");
+            return new RemotePagesInfo(new ArrayList<>(), -1, 0);
+        }
+
+        String[] names = deviceParameterBank.pageNames().get();
+        List<String> pageNames = (names != null) ? Arrays.asList(names) : new ArrayList<>();
+        int selectedIndex = deviceParameterBank.selectedPageIndex().get();
+        int pageCount = deviceParameterBank.pageCount().get();
+
+        logger.info("BitwigApiFacade: Retrieved " + pageNames.size() + " remote pages (selected " + selectedIndex + ")");
+        return new RemotePagesInfo(pageNames, selectedIndex, pageCount);
+    }
+
+    /**
+     * Sets the active remote-control page of the currently selected device.
+     * After switching, the device parameter bank reflects the new page on the host's
+     * next update cycle, so read parameters in a subsequent call.
+     *
+     * @param pageIndex The zero-based index of the remote-control page to select
+     * @throws BitwigApiException if no device is selected, pageIndex is out of range, or a Bitwig API error occurs
+     */
+    public void setDeviceRemotePage(int pageIndex) throws BitwigApiException {
+        final String operation = "setDeviceRemotePage";
+        logger.info("BitwigApiFacade: Setting device remote page to " + pageIndex);
+
+        WigAIErrorHandler.executeWithErrorHandling(operation, () -> {
+            // Check if device is selected
+            if (!isDeviceSelected()) {
+                throw new BitwigApiException(
+                    ErrorCode.DEVICE_NOT_SELECTED,
+                    operation,
+                    "No device is currently selected"
+                );
+            }
+
+            // Validate page index against actual page count
+            int pageCount = deviceParameterBank.pageCount().get();
+            ParameterValidator.validateRange(pageIndex, 0, pageCount - 1, "page_index", operation);
+
+            // Switch the active remote-control page
+            deviceParameterBank.selectedPageIndex().set(pageIndex);
+
+            logger.info("BitwigApiFacade: Successfully set device remote page to " + pageIndex);
         });
     }
 

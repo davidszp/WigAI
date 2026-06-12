@@ -15,6 +15,7 @@ import org.eclipse.jetty.servlet.ServletHolder;
 import io.github.fabb.wigai.mcp.tool.StatusTool;
 import io.github.fabb.wigai.mcp.tool.TransportTool;
 import io.github.fabb.wigai.mcp.tool.DeviceParamTool;
+import io.github.fabb.wigai.mcp.tool.DeviceRemotePageTool;
 import io.github.fabb.wigai.mcp.tool.ClipTool;
 import io.github.fabb.wigai.mcp.tool.SceneTool;
 import io.github.fabb.wigai.mcp.tool.ListTracksTool;
@@ -147,6 +148,8 @@ public class McpServerManager {
                 DeviceParamTool.getSelectedDeviceParametersSpecification(deviceController, structuredLogger),
                 DeviceParamTool.setSelectedDeviceParameterSpecification(deviceController, structuredLogger),
                 DeviceParamTool.setMultipleDeviceParametersSpecification(deviceController, structuredLogger),
+                DeviceRemotePageTool.getDeviceRemotePagesSpecification(deviceController, structuredLogger),
+                DeviceRemotePageTool.setDeviceRemotePageSpecification(deviceController, structuredLogger),
                 GetDeviceDetailsTool.getDeviceDetailsSpecification(deviceController, structuredLogger),
                 ListTracksTool.specification(bitwigApiFacade, structuredLogger),
                 ListDevicesOnTrackTool.specification(bitwigApiFacade, structuredLogger),

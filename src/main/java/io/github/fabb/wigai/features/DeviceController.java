@@ -5,6 +5,7 @@ import io.github.fabb.wigai.common.Logger;
 import io.github.fabb.wigai.common.data.ParameterInfo;
 import io.github.fabb.wigai.common.data.ParameterSetting;
 import io.github.fabb.wigai.common.data.ParameterSettingResult;
+import io.github.fabb.wigai.common.data.RemotePagesInfo;
 import io.github.fabb.wigai.common.error.BitwigApiException;
 import io.github.fabb.wigai.common.error.ErrorCode;
 
@@ -161,6 +162,56 @@ public class DeviceController {
         logger.info("DeviceController: Batch operation completed - " + successCount + " succeeded, " + errorCount + " failed");
 
         return results;
+    }
+
+    /**
+     * Gets the remote-control pages of the currently selected device.
+     *
+     * @return A RemotePagesInfo with the page names, selected page index, and page count
+     * @throws BitwigApiException if no device is selected or operation fails
+     */
+    public RemotePagesInfo getDeviceRemotePages() throws BitwigApiException {
+        logger.info("DeviceController: Getting device remote-control pages");
+
+        try {
+            // Ensure a device is selected (throws DEVICE_NOT_SELECTED if not), consistent with other getters
+            bitwigApiFacade.getSelectedDeviceName();
+            RemotePagesInfo pages = bitwigApiFacade.getDeviceRemotePages();
+
+            logger.info("DeviceController: Retrieved " + pages.pageCount() + " remote pages");
+            return pages;
+
+        } catch (BitwigApiException e) {
+            logger.error("DeviceController: Error getting device remote pages: " + e.getMessage());
+            throw e; // Re-throw BitwigApiException as-is
+        } catch (Exception e) {
+            logger.error("DeviceController: Unexpected error getting device remote pages: " + e.getMessage());
+            throw new BitwigApiException(ErrorCode.INTERNAL_ERROR, "getDeviceRemotePages", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Sets the active remote-control page of the currently selected device.
+     *
+     * @param pageIndex The zero-based index of the remote-control page to select
+     * @throws BitwigApiException if no device is selected, pageIndex is out of range, or a Bitwig API error occurs
+     */
+    public void setDeviceRemotePage(int pageIndex) throws BitwigApiException {
+        logger.info("DeviceController: Setting device remote page to " + pageIndex);
+
+        try {
+            // Facade handles all validation (device selection, page index range)
+            bitwigApiFacade.setDeviceRemotePage(pageIndex);
+
+            logger.info("DeviceController: Successfully set device remote page to " + pageIndex);
+
+        } catch (BitwigApiException e) {
+            logger.error("DeviceController: Error setting device remote page " + pageIndex + ": " + e.getMessage());
+            throw e; // Re-throw BitwigApiException as-is
+        } catch (Exception e) {
+            logger.error("DeviceController: Unexpected error setting device remote page " + pageIndex + ": " + e.getMessage());
+            throw new BitwigApiException(ErrorCode.INTERNAL_ERROR, "setDeviceRemotePage", e.getMessage(), e);
+        }
     }
 
     /**
