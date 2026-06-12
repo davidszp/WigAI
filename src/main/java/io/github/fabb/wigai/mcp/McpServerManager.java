@@ -16,6 +16,7 @@ import io.github.fabb.wigai.mcp.tool.StatusTool;
 import io.github.fabb.wigai.mcp.tool.TransportTool;
 import io.github.fabb.wigai.mcp.tool.DeviceParamTool;
 import io.github.fabb.wigai.mcp.tool.ClipTool;
+import io.github.fabb.wigai.mcp.tool.ClipNoteTool;
 import io.github.fabb.wigai.mcp.tool.SceneTool;
 import io.github.fabb.wigai.mcp.tool.ListTracksTool;
 import io.github.fabb.wigai.mcp.tool.ListDevicesOnTrackTool;
@@ -142,6 +143,9 @@ public class McpServerManager {
                 TransportTool.transportStartSpecification(transportController, structuredLogger),
                 TransportTool.transportStopSpecification(transportController, structuredLogger),
                 ClipTool.launchClipSpecification(clipSceneController, structuredLogger),
+                ClipNoteTool.createClipSpecification(clipSceneController, structuredLogger),
+                ClipNoteTool.writeNotesSpecification(clipSceneController, structuredLogger),
+                ClipNoteTool.clearClipSpecification(clipSceneController, structuredLogger),
                 SceneTool.launchSceneByIndexSpecification(clipSceneController, structuredLogger),
                 SceneByNameTool.launchSceneByNameSpecification(clipSceneController, structuredLogger),
                 DeviceParamTool.getSelectedDeviceParametersSpecification(deviceController, structuredLogger),

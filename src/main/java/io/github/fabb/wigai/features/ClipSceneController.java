@@ -2,6 +2,8 @@ package io.github.fabb.wigai.features;
 
 import io.github.fabb.wigai.bitwig.BitwigApiFacade;
 import io.github.fabb.wigai.common.Logger;
+import io.github.fabb.wigai.common.data.NoteData;
+import io.github.fabb.wigai.common.data.NoteWriteResult;
 import io.github.fabb.wigai.common.error.BitwigApiException;
 import io.github.fabb.wigai.common.error.ErrorCode;
 
@@ -285,6 +287,67 @@ public class ClipSceneController {
         } catch (Exception e) {
             logger.error("Unexpected error launching clip: " + e.getMessage(), e);
             return ClipLaunchResult.error("BITWIG_ERROR", "Internal error occurred while launching clip: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Creates (if needed) and selects an empty clip in a track's slot, ready for note writing.
+     *
+     * @param trackName   Track name; null/blank uses the currently selected track
+     * @param clipIndex   Zero-based clip slot index
+     * @param lengthBeats Length of a newly created clip, in beats
+     * @throws BitwigApiException if the track is not found or the slot index is out of range
+     */
+    public void createClip(String trackName, int clipIndex, int lengthBeats) throws BitwigApiException {
+        logger.info("ClipSceneController: Creating clip [" + clipIndex + "] on track '" + trackName + "', length " + lengthBeats + " beats");
+        try {
+            bitwigApiFacade.createClipInSlot(trackName, clipIndex, lengthBeats);
+        } catch (BitwigApiException e) {
+            logger.error("ClipSceneController: Error creating clip: " + e.getMessage());
+            throw e;
+        } catch (Exception e) {
+            logger.error("ClipSceneController: Unexpected error creating clip: " + e.getMessage());
+            throw new BitwigApiException(ErrorCode.INTERNAL_ERROR, "createClip", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Writes a batch of MIDI notes into the currently selected clip.
+     *
+     * @param stepSize      Grid resolution in beats
+     * @param clearExisting Whether to clear existing notes first
+     * @param notes         Notes to write
+     * @return per-note success/error results
+     * @throws BitwigApiException if no clip is selected
+     */
+    public List<NoteWriteResult> writeNotes(double stepSize, boolean clearExisting, List<NoteData> notes) throws BitwigApiException {
+        logger.info("ClipSceneController: Writing " + notes.size() + " notes");
+        try {
+            return bitwigApiFacade.writeNotesToSelectedClip(stepSize, clearExisting, notes);
+        } catch (BitwigApiException e) {
+            logger.error("ClipSceneController: Error writing notes: " + e.getMessage());
+            throw e;
+        } catch (Exception e) {
+            logger.error("ClipSceneController: Unexpected error writing notes: " + e.getMessage());
+            throw new BitwigApiException(ErrorCode.INTERNAL_ERROR, "writeNotes", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Clears all notes from the currently selected clip.
+     *
+     * @throws BitwigApiException if no clip is selected
+     */
+    public void clearClip() throws BitwigApiException {
+        logger.info("ClipSceneController: Clearing selected clip");
+        try {
+            bitwigApiFacade.clearSelectedClip();
+        } catch (BitwigApiException e) {
+            logger.error("ClipSceneController: Error clearing clip: " + e.getMessage());
+            throw e;
+        } catch (Exception e) {
+            logger.error("ClipSceneController: Unexpected error clearing clip: " + e.getMessage());
+            throw new BitwigApiException(ErrorCode.INTERNAL_ERROR, "clearClip", e.getMessage(), e);
         }
     }
 

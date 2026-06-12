@@ -91,6 +91,12 @@ public class BitwigApiFacadeTest {
         when(mockHost.createApplication()).thenReturn(mockApplication);
         when(mockHost.createCursorTrack(0, 0)).thenReturn(mockCursorTrack);
         when(mockCursorTrack.createCursorDevice()).thenReturn(mockCursorDevice);
+
+        // Note-writing cursor clip (used during facade construction)
+        com.bitwig.extension.controller.api.PinnableCursorClip mockCursorClip =
+            mock(com.bitwig.extension.controller.api.PinnableCursorClip.class);
+        when(mockCursorTrack.createLauncherCursorClip(anyInt(), anyInt())).thenReturn(mockCursorClip);
+        lenient().when(mockCursorClip.exists()).thenReturn(mock(com.bitwig.extension.controller.api.BooleanValue.class));
         when(mockCursorDevice.createCursorRemoteControlsPage(8)).thenReturn(mockParameterBank);
 
         // Setup new mocks for story 5.2

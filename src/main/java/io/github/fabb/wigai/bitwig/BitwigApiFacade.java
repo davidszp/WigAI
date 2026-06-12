@@ -3,6 +3,8 @@ package io.github.fabb.wigai.bitwig;
 import com.bitwig.extension.api.Color;
 import com.bitwig.extension.controller.api.*;
 import io.github.fabb.wigai.common.Logger;
+import io.github.fabb.wigai.common.data.NoteData;
+import io.github.fabb.wigai.common.data.NoteWriteResult;
 import io.github.fabb.wigai.common.data.ParameterInfo;
 import io.github.fabb.wigai.common.error.BitwigApiException;
 import io.github.fabb.wigai.common.error.ErrorCode;
@@ -37,6 +39,8 @@ public class BitwigApiFacade {
         public static final int SIXTEENTHS_PER_BEAT = 4;
         public static final int DEVICE_PARAMETER_COUNT = 8;
         public static final int PROJECT_PARAMETER_COUNT = 8;
+        public static final int MAX_CLIP_STEPS = 256; // step-grid width of the note-writing cursor clip
+        public static final int CLIP_KEY_RANGE = 128; // grid height = full MIDI range, so y == MIDI note
 
         private Constants() {} // Prevent instantiation
     }
@@ -50,6 +54,7 @@ public class BitwigApiFacade {
     private final TrackBank trackBank;
     private final SceneBankFacade sceneBankFacade;
     private final CursorTrack cursorTrack;
+    private final Clip cursorClip;
     private final RemoteControlsPage projectParameterBank;
     private final List<DeviceBank> trackDeviceBanks;
 
@@ -84,6 +89,11 @@ public class BitwigApiFacade {
         this.cursorTrack = host.createCursorTrack(0, 0);
         this.cursorDevice = cursorTrack.createCursorDevice();
         this.deviceParameterBank = cursorDevice.createCursorRemoteControlsPage(Constants.DEVICE_PARAMETER_COUNT);
+
+        // Note-writing: a cursor clip following the selected launcher clip. Grid is
+        // MAX_CLIP_STEPS wide (x = step) and 128 keys tall so y maps directly to MIDI note.
+        this.cursorClip = cursorTrack.createLauncherCursorClip(Constants.MAX_CLIP_STEPS, Constants.CLIP_KEY_RANGE);
+        this.cursorClip.exists().markInterested();
 
         // Initialize project parameter access via MasterTrack (project parameters)
         MasterTrack masterTrack = host.createMasterTrack(0);
@@ -548,6 +558,125 @@ public class BitwigApiFacade {
             slot.launch();
 
             logger.info("BitwigApiFacade: Successfully launched clip at " + trackName + "[" + clipIndex + "]");
+        });
+    }
+
+    /**
+     * Creates an empty clip in the given track's slot (if one doesn't already exist) and selects it
+     * so the note-writing cursor clip points at it. Call writeNotesToSelectedClip in a SEPARATE
+     * request afterwards — the clip selection propagates on the host's next update cycle.
+     *
+     * @param trackName   Track name; if null/blank, the currently selected track is used
+     * @param clipIndex   Zero-based clip slot index
+     * @param lengthBeats Length of a newly created clip, in beats
+     * @throws BitwigApiException if the track is not found or the slot index is out of range
+     */
+    public void createClipInSlot(String trackName, int clipIndex, int lengthBeats) throws BitwigApiException {
+        final String operation = "createClipInSlot";
+        logger.info("BitwigApiFacade: Creating/selecting clip at [" + clipIndex + "] on track '" + trackName + "'");
+
+        WigAIErrorHandler.executeWithErrorHandling(operation, () -> {
+            ParameterValidator.validateClipIndex(clipIndex, operation);
+
+            // Resolve target track: explicit name, or fall back to the selected (cursor) track.
+            String resolvedName = (trackName != null && !trackName.trim().isEmpty())
+                ? trackName
+                : cursorTrack.name().get();
+
+            Optional<Track> trackOpt = findTrackByName(resolvedName);
+            if (trackOpt.isEmpty()) {
+                throw new BitwigApiException(
+                    ErrorCode.TRACK_NOT_FOUND,
+                    operation,
+                    "Track '" + resolvedName + "' not found",
+                    Map.of("trackName", resolvedName)
+                );
+            }
+
+            ClipLauncherSlotBank slotBank = trackOpt.get().clipLauncherSlotBank();
+            if (clipIndex >= slotBank.getSizeOfBank()) {
+                throw new BitwigApiException(
+                    ErrorCode.INVALID_RANGE,
+                    operation,
+                    "Clip index " + clipIndex + " out of bounds for track '" + resolvedName + "' (max: " + (slotBank.getSizeOfBank() - 1) + ")",
+                    Map.of("trackName", resolvedName, "clipIndex", clipIndex)
+                );
+            }
+
+            ClipLauncherSlot slot = slotBank.getItemAt(clipIndex);
+            if (!slot.hasContent().get()) {
+                slot.createEmptyClip(lengthBeats);
+            }
+            slot.select();
+
+            logger.info("BitwigApiFacade: Clip ready and selected at '" + resolvedName + "'[" + clipIndex + "]");
+        });
+    }
+
+    /**
+     * Writes a batch of MIDI notes into the currently selected clip (the cursor clip).
+     * Each note is written independently; per-note failures are reported, not fatal.
+     * Throws only on the top-level precondition (no clip selected).
+     *
+     * @param stepSize      Grid resolution in beats (e.g. 0.25 = 1/16 note)
+     * @param clearExisting If true, clears all existing steps before writing
+     * @param notes         Notes to write (validated by the caller)
+     * @return per-note success/error results
+     * @throws BitwigApiException if no clip is currently selected
+     */
+    public List<NoteWriteResult> writeNotesToSelectedClip(double stepSize, boolean clearExisting, List<NoteData> notes) throws BitwigApiException {
+        final String operation = "writeNotesToSelectedClip";
+        logger.info("BitwigApiFacade: Writing " + notes.size() + " notes (stepSize=" + stepSize + ", clear=" + clearExisting + ")");
+
+        if (!cursorClip.exists().get()) {
+            throw new BitwigApiException(
+                ErrorCode.CLIP_NOT_FOUND,
+                operation,
+                "No clip is currently selected; call create_clip first"
+            );
+        }
+
+        cursorClip.setStepSize(stepSize);
+        cursorClip.scrollToKey(0); // ensure y index == MIDI note number
+        if (clearExisting) {
+            cursorClip.clearSteps();
+        }
+
+        List<NoteWriteResult> results = new ArrayList<>();
+        for (NoteData note : notes) {
+            try {
+                cursorClip.setStep(note.step(), note.pitch(), note.velocity(), note.length());
+                results.add(new NoteWriteResult(note.step(), note.pitch(), "success", null, null));
+            } catch (Exception e) {
+                logger.error("BitwigApiFacade: Failed to write note step=" + note.step() + " pitch=" + note.pitch() + ": " + e.getMessage());
+                results.add(new NoteWriteResult(note.step(), note.pitch(), "error", ErrorCode.OPERATION_FAILED.getCode(), e.getMessage()));
+            }
+        }
+
+        long ok = results.stream().filter(r -> "success".equals(r.status())).count();
+        logger.info("BitwigApiFacade: Wrote " + ok + "/" + notes.size() + " notes");
+        return results;
+    }
+
+    /**
+     * Clears all notes from the currently selected clip (the cursor clip).
+     *
+     * @throws BitwigApiException if no clip is currently selected
+     */
+    public void clearSelectedClip() throws BitwigApiException {
+        final String operation = "clearSelectedClip";
+        logger.info("BitwigApiFacade: Clearing selected clip");
+
+        WigAIErrorHandler.executeWithErrorHandling(operation, () -> {
+            if (!cursorClip.exists().get()) {
+                throw new BitwigApiException(
+                    ErrorCode.CLIP_NOT_FOUND,
+                    operation,
+                    "No clip is currently selected"
+                );
+            }
+            cursorClip.clearSteps();
+            logger.info("BitwigApiFacade: Cleared selected clip");
         });
     }
 
